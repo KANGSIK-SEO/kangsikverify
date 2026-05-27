@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import tempfile
+from pathlib import Path
 
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
@@ -41,14 +43,34 @@ description = st.text_area(
     ),
 )
 
+uploaded_image = st.file_uploader(
+    "작품 이미지 업로드",
+    type=["jpg", "jpeg", "png", "webp", "tif", "tiff"],
+    help="전체 이미지, 서명 확대, 뒷면, 균열 확대 사진을 올릴 수 있습니다.",
+)
+
 if st.button("검증 리포트 생성", type="primary", use_container_width=True):
-    if not description.strip():
-        st.warning("작품 설명을 입력해 주세요.")
+    if not description.strip() and uploaded_image is None:
+        st.warning("작품 설명 또는 이미지를 입력해 주세요.")
     else:
+        image_path = None
+        temp_path = None
+        if uploaded_image is not None:
+            suffix = Path(uploaded_image.name).suffix or ".jpg"
+            temp_file = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
+            temp_file.write(uploaded_image.getbuffer())
+            temp_file.close()
+            temp_path = Path(temp_file.name)
+            image_path = str(temp_path)
+            st.image(uploaded_image, caption=uploaded_image.name, use_container_width=True)
+
         with st.spinner("도구 호출과 RAG 비교를 수행하는 중입니다..."):
-            report = run_once(description)
+            report = run_once(description or "이미지만 업로드된 작품입니다. 보이는 단서 중심으로 예비 감정해 주세요.", image_path=image_path)
         st.subheader("검증 리포트")
         st.markdown(report)
+
+        if temp_path and temp_path.exists():
+            temp_path.unlink(missing_ok=True)
 
 st.divider()
 st.markdown(

@@ -6,3 +6,5 @@ venv/
 .env
 chroma_db/
 .streamlit/secrets.toml
+outputs/
+artifact-build-manifest.json

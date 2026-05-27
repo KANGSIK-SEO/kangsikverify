@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
+import mimetypes
 import os
 import re
 from dataclasses import asdict, dataclass
@@ -26,6 +28,7 @@ load_dotenv(ENV_PATH)
 
 MET_SEARCH_URL = "https://collectionapi.metmuseum.org/public/collection/v1/search"
 MET_OBJECT_URL = "https://collectionapi.metmuseum.org/public/collection/v1/objects/{object_id}"
+SUPPORTED_IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"}
 
 
 @dataclass
@@ -54,6 +57,125 @@ def _claimed_year(text: str) -> int | None:
 def _contains_any(text: str, words: list[str]) -> list[str]:
     lowered = text.lower()
     return [word for word in words if word.lower() in lowered]
+
+
+def _image_data_url(image_path: str) -> str:
+    path = Path(image_path).expanduser()
+    mime_type = mimetypes.guess_type(path.name)[0] or "image/jpeg"
+    encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:{mime_type};base64,{encoded}"
+
+
+@tool
+def inspect_uploaded_image(image_path: str) -> str:
+    """업로드된 작품 이미지 파일의 형식, 크기, EXIF 유무 등 기본 검증 단서를 확인합니다."""
+    path = Path(image_path).expanduser()
+    if not path.exists():
+        return ToolResult(
+            tool="inspect_uploaded_image",
+            risk=30,
+            findings=[f"이미지 파일을 찾지 못했습니다: {path}"],
+            evidence={"image_path": str(path)},
+            next_steps=["정확한 이미지 파일을 다시 업로드하세요."],
+            sources=["local file inspection"],
+            confidence="low",
+        ).to_json()
+
+    findings: list[str] = []
+    risk = 12
+    evidence: dict[str, Any] = {
+        "image_path": str(path),
+        "file_size_bytes": path.stat().st_size,
+        "suffix": path.suffix.lower(),
+    }
+    if path.suffix.lower() not in SUPPORTED_IMAGE_SUFFIXES:
+        findings.append("일반 작품 이미지 형식이 아니어서 분석 호환성이 낮을 수 있습니다.")
+        risk += 10
+
+    try:
+        from PIL import Image, ExifTags
+
+        with Image.open(path) as image:
+            evidence.update(
+                {
+                    "format": image.format,
+                    "mode": image.mode,
+                    "width": image.width,
+                    "height": image.height,
+                }
+            )
+            raw_exif = image.getexif()
+            exif = {}
+            for key, value in raw_exif.items():
+                label = ExifTags.TAGS.get(key, str(key))
+                exif[label] = str(value)
+            evidence["exif_keys"] = sorted(exif.keys())
+            if not raw_exif:
+                findings.append("EXIF가 없거나 제거되어 촬영 원본성 판단이 제한됩니다.")
+                risk += 8
+            software = exif.get("Software")
+            if software:
+                findings.append(f"이미지 편집/생성 소프트웨어 메타데이터가 있습니다: {software}")
+                risk += 15
+            if image.width < 900 or image.height < 900:
+                findings.append("해상도가 낮아 붓질, 균열, 서명 확대 검토에는 한계가 있습니다.")
+                risk += 8
+    except ImportError:
+        findings.append("Pillow가 없어 이미지 내부 메타데이터를 읽지 못했습니다.")
+        risk += 5
+    except Exception as exc:
+        findings.append(f"이미지 메타데이터 확인 실패: {exc}")
+        risk += 10
+
+    if not findings:
+        findings.append("파일 메타데이터에서 즉각적인 고위험 신호는 감지되지 않았습니다.")
+
+    return ToolResult(
+        tool="inspect_uploaded_image",
+        risk=min(risk, 75),
+        findings=findings,
+        evidence=evidence,
+        next_steps=[
+            "작품 전체, 서명, 뒷면, 가장자리, 균열 확대 이미지를 별도로 확보하세요.",
+            "가능하면 UV/IR/사광 사진을 같은 조명 조건에서 추가 촬영하세요.",
+        ],
+        sources=["local image metadata inspection"],
+        confidence="medium",
+    ).to_json()
+
+
+def summarize_image_with_gpt(image_path: str, description: str) -> str:
+    """GPT 비전 모델로 업로드 이미지를 관찰 요약합니다. 실패하면 원인을 짧게 반환합니다."""
+    path = Path(image_path).expanduser()
+    if not path.exists():
+        return f"이미지 비전 요약 실패: 파일을 찾지 못했습니다({path})."
+    try:
+        model = ChatOpenAI(model=_model_name(), temperature=0)
+        response = model.invoke(
+            [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": (
+                                "업로드된 미술품 이미지를 감정 보조 관점에서 관찰해 주세요. "
+                                "진품/위작을 단정하지 말고, 보이는 양식, 재료 추정, 상태, 서명/프레임/표면 위험 신호, "
+                                "추가 촬영 필요 지점을 한국어 bullet로 요약하세요.\n\n"
+                                f"사용자 설명: {description}"
+                            ),
+                        },
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": _image_data_url(str(path))},
+                        },
+                    ],
+                }
+            ]
+        )
+        return str(response.content)
+    except Exception as exc:
+        return f"이미지 비전 요약 실패: {exc}"
 
 
 @tool
@@ -335,6 +457,7 @@ SYSTEM_PROMPT = """
 
 도구 사용 규칙:
 - 작품 설명이 들어오면 check_material_timeline, check_condition_language를 우선 고려한다.
+- 이미지 경로 또는 이미지 분석 요약이 있으면 inspect_uploaded_image 결과와 GPT 비전 요약을 근거로 삼는다.
 - 작가명/작품명/매체/시대가 있으면 met_api_rag_search로 MET 공개 소장품 데이터를 검색해 비교한다.
 - provenance, 경매, 전시, 시장 정보 확인이 필요하면 tavily_art_market_search를 사용한다.
 - 마지막에는 synthesize_artwork_risk로 도구 결과를 종합할 수 있다.
@@ -348,10 +471,11 @@ SYSTEM_PROMPT = """
 1. 한줄 판단
 2. 위작 의심도(0-100)
 3. 핵심 근거
-4. MET API RAG 비교 결과
-5. Tavily 외부검색 요약
-6. 다음 검증 단계
-7. 주의 문구
+4. 이미지 관찰/메타데이터 근거
+5. MET API RAG 비교 결과
+6. Tavily 외부검색 요약
+7. 다음 검증 단계
+8. 주의 문구
 """.strip()
 
 
@@ -362,6 +486,7 @@ def _model_name() -> str:
 def build_agent():
     model = ChatOpenAI(model=_model_name(), temperature=0.1)
     tools = [
+        inspect_uploaded_image,
         check_material_timeline,
         check_condition_language,
         met_api_rag_search,
@@ -378,12 +503,15 @@ def _load_result(text: str) -> dict[str, Any]:
         return {"tool": "unknown", "risk": 35, "findings": [text], "sources": []}
 
 
-def offline_report(description: str, error: Exception | None = None) -> str:
-    results = [
+def offline_report(description: str, image_path: str | None = None, error: Exception | None = None) -> str:
+    results = []
+    if image_path:
+        results.append(_load_result(inspect_uploaded_image.invoke({"image_path": image_path})))
+    results.extend([
         _load_result(check_material_timeline.invoke({"artwork_description": description})),
         _load_result(check_condition_language.invoke({"artwork_description": description})),
         _load_result(met_api_rag_search.invoke({"query": description, "max_objects": 3})),
-    ]
+    ])
     if os.getenv("TAVILY_API_KEY"):
         results.append(_load_result(tavily_art_market_search.invoke({"query": description})))
 
@@ -403,39 +531,55 @@ def offline_report(description: str, error: Exception | None = None) -> str:
 3. 핵심 근거
 {chr(10).join(f"- {item}" for item in findings[:8])}
 
-4. MET API RAG 비교 결과
+4. 이미지 관찰/메타데이터 근거
+- 이미지가 업로드된 경우 파일 메타데이터와 GPT 비전 요약을 감정 입력에 반영합니다.
+
+5. MET API RAG 비교 결과
 - MET API 도구 결과는 위 핵심 근거와 sources에 포함했습니다.
 
-5. Tavily 외부검색 요약
+6. Tavily 외부검색 요약
 - TAVILY_API_KEY가 설정되어 있으면 외부 검색 결과를 함께 반영합니다.
 
-6. 다음 검증 단계
+7. 다음 검증 단계
 {chr(10).join(f"- {item}" for item in next_steps[:8])}
 
-7. 주의 문구
+8. 주의 문구
 이 결과는 예비 검증 서비스 출력입니다. 법적 감정서나 실물 감정을 대체하지 않습니다.
 
 근거 출처: {', '.join(sources) if sources else '내부 규칙'}
 {suffix}"""
 
 
-def run_once(description: str) -> str:
+def run_once(description: str, image_path: str | None = None) -> str:
+    enriched_description = description.strip()
+    if image_path:
+        image_metadata = inspect_uploaded_image.invoke({"image_path": image_path})
+        vision_summary = summarize_image_with_gpt(image_path, description)
+        enriched_description += (
+            "\n\n[업로드 이미지 경로]\n"
+            f"{image_path}\n\n"
+            "[이미지 메타데이터 도구 결과]\n"
+            f"{image_metadata}\n\n"
+            "[GPT 비전 관찰 요약]\n"
+            f"{vision_summary}"
+        )
     try:
         agent = build_agent()
-        result = agent.invoke({"messages": [{"role": "user", "content": description}]})
+        result = agent.invoke({"messages": [{"role": "user", "content": enriched_description}]})
         return result["messages"][-1].content
     except Exception as exc:
-        return offline_report(description, exc)
+        return offline_report(enriched_description, image_path, exc)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="서강식프로젝트 가짜 미술품 검증 서비스")
     parser.add_argument("-q", "--question", help="작품 설명, provenance, 의심 단서")
+    parser.add_argument("-i", "--image", help="업로드 작품 이미지 경로")
     args = parser.parse_args()
     question = args.question or input("작품 설명> ").strip()
     if not question:
         raise SystemExit("작품 설명이 비어 있습니다.")
-    print(run_once(question))
+    print(run_once(question, image_path=args.image))
 
 
 if __name__ == "__main__":

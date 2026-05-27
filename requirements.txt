@@ -6,3 +6,4 @@ langchain-core
 langchain-openai
 langchain-community
 tavily-python
+pillow
