@@ -1,0 +1,152 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 5 0 R 6 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 8 0 R >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+7 0 obj
+<< /Length 729 >>
+stream
+BT
+/F1 24 Tf
+72 760 Td
+(kangsikverify) Tj
+/F1 14 Tf
+0 -28 Td
+(Fake Artwork Verification Service) Tj
+/F1 11 Tf
+0 -34 Td
+(Purpose) Tj
+0 -18 Td
+(This service screens artwork authenticity risk before expert review.) Tj
+0 -18 Td
+(It does not make a legal authenticity decision.) Tj
+0 -18 Td
+() Tj
+0 -18 Td
+(Core Inputs) Tj
+0 -18 Td
+(- Artwork description, claimed date, artist, medium) Tj
+0 -18 Td
+(- Provenance text, auction history, exhibition notes) Tj
+0 -18 Td
+(- Material or condition clues such as pigment, varnish, crack pattern) Tj
+0 -18 Td
+() Tj
+0 -18 Td
+(Core Output) Tj
+0 -18 Td
+(- Forgery suspicion score from 0 to 100) Tj
+0 -18 Td
+(- Evidence-based risk signals) Tj
+0 -18 Td
+(- Recommended next verification steps) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Length 713 >>
+stream
+BT
+/F1 24 Tf
+72 760 Td
+(Architecture) Tj
+/F1 14 Tf
+0 -28 Td
+(GPT API + Tools + MET API RAG) Tj
+/F1 11 Tf
+0 -34 Td
+(LLM Layer) Tj
+0 -18 Td
+(- OpenAI GPT API through LangChain agent) Tj
+0 -18 Td
+(- Korean final report generation) Tj
+0 -18 Td
+(- Tool-based reasoning instead of unsupported certainty) Tj
+0 -18 Td
+() Tj
+0 -18 Td
+(External Tool Layer) Tj
+0 -18 Td
+(- Tavily Search via langchain-community) Tj
+0 -18 Td
+(- Used for market, auction, exhibition, and provenance search) Tj
+0 -18 Td
+() Tj
+0 -18 Td
+(RAG Layer) Tj
+0 -18 Td
+(- The Met Collection API) Tj
+0 -18 Td
+(- Searches public collection metadata for comparison context) Tj
+0 -18 Td
+(- Compares date, medium, artist, department, and object record) Tj
+ET
+endstream
+endobj
+9 0 obj
+<< /Length 808 >>
+stream
+BT
+/F1 24 Tf
+72 760 Td
+(Verification Workflow) Tj
+/F1 14 Tf
+0 -28 Td
+(Risk Screening Process) Tj
+/F1 11 Tf
+0 -34 Td
+(1. User enters artwork and provenance description.) Tj
+0 -18 Td
+(2. Material timeline tool checks anachronistic pigments or media.) Tj
+0 -18 Td
+(3. Condition language tool checks varnish, signature, cracks, UV/IR clues.) Tj
+0 -18 Td
+(4. MET API RAG retrieves comparable public museum records.) Tj
+0 -18 Td
+(5. Tavily searches external market and provenance references.) Tj
+0 -18 Td
+(6. The agent synthesizes risk and recommends next tests.) Tj
+0 -18 Td
+() Tj
+0 -18 Td
+(Recommended Next Tests) Tj
+0 -18 Td
+(- XRF, Raman, FTIR pigment and binder analysis) Tj
+0 -18 Td
+(- UV/IR imaging and microscope inspection) Tj
+0 -18 Td
+(- Original provenance document and catalogue raisonne review) Tj
+ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000000449 00000 n 
+0000000575 00000 n 
+0000001354 00000 n 
+0000002117 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+2975
+%%EOF
